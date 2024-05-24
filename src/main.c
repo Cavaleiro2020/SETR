@@ -6,12 +6,15 @@
 
 #include "sched_priority.c"
 #include "entity.c"
+#include "PID.c" 
 
-#define THREAD_COUNT 3
+#define THREAD_COUNT 1
 #define MS(x) x*1000
 #define SEC_NS 1000000000
 
 static volatile int done;
+
+int ix, iy, ax, ay, sx, sy;
 
 typedef struct {
 	int id;
@@ -21,30 +24,50 @@ typedef struct {
 	struct timespec period;
 	void (*func)(void *arg);
 	int  (*init)(void *arg);
+	int  (*clean)(void *arg);
 	void *arg;
 } thread_arg_t;
 
 typedef struct {
-	int a;
+	PyObject *pyObject;
 }task1_arg_t;
 
 typedef struct {
 	PyObject *pyObject;
 } task2_arg_t;
 
+typedef struct {
+	PIDController *controller;
+} task3_arg_t;
+
 int t1_init(void *arg) 
 { 
 	task1_arg_t *my_arg = (task1_arg_t *)arg;
 	
+	// Initialize Interpreter
+    Py_Initialize();
+    
+    // Set current directory in python path 
+    if ( set_path() ) { return 1; }
+	
 	// Initialize task struct
-	my_arg->a = 1;
-	 
+	my_arg->pyObject = load_entity("Actuator");
+    if (my_arg->pyObject == NULL) { 
+        perror("Error loading Actuator Entity!\n"); 
+        return 1;
+    }
+	
 	return 0; 
 }
 void t1_run(void *arg) 
 {
 	task1_arg_t *my_arg = (task1_arg_t *)arg;
-	printf("Number: %d\n", my_arg->a); 	
+	PyObject_CallMethod(my_arg->pyObject, "action", "(ff)", ax, ay);
+	printf("Issue pwm to actuators. AX: %d: AY: %d", ax, ay);
+}
+int t1_clean(void *arg) { 
+	if ( Py_FinalizeEx() < 0 ) { return 1; }
+	return 0;
 }
 
 
@@ -52,24 +75,59 @@ int t2_init(void *arg)
 {
 	task2_arg_t *my_arg = (task2_arg_t *)arg;
 	
+	// Initialize Interpreter
+    Py_Initialize();
+    
+    // Set current directory in python path 
+    if ( set_path() ) { return 1; }
+	
 	// Initialize task struct
-	my_arg->pyObject = load_entity("Hello");
+	my_arg->pyObject = load_entity("Camera");
     if (my_arg->pyObject == NULL) { 
-        perror("Error loading Hello Entity\n"); 
+        perror("Error loading Camera Entity!\n"); 
         return 1;
     }
-	 
+	
 	return 0; 
 }
 void t2_run(void *arg) 
 { 
-	task2_arg_t *my_arg = (task2_arg_t *)arg; 
-	PyObject_CallMethod(my_arg->pyObject, "func", NULL);
+	task2_arg_t *my_arg = (task2_arg_t *)arg;
+	PyObject *position = PyObject_CallMethod(my_arg->pyObject, "vision", NULL);
+	
+	if ( position == NULL || !PyList_Check(position) ) {
+		perror("Error: Expecting List!\n");
+		return;
+	}
+	
+	if (PyList_Size(position) != 2) {
+		perror("Error: Expecting only 2 elements!\n");
+		return;
+	}
+	
+	int x = (int) PyLong_AsLong(PyList_GetItem(position, 0));
+	int y = (int) PyLong_AsLong(PyList_GetItem(position, 1));
+	
+	if (x < 0 || y < 0) { printf("Lost Ball Position\n"); }
+	else { 
+		ix = x;
+		iy = y;
+		printf("X: %d; Y: %d\n", ix, iy);  
+	}
+
+}
+int t2_clean() { 
+	if ( Py_FinalizeEx() < 0 ) { return 1; }
+	return 0;
 }
 
 
-int t3_init(void *arg) { return 0; }
-void t3_run(void *arg) { done = 1; }
+int t3_init(void *arg)  { 
+	Player *pl = (Player *) malloc(sizeof(Player));  
+	return 0;
+}
+void t3_run(void *arg)  { done = 1; }
+int t3_clean(void *arg) { return 0; }
 
 void reset_time(struct timespec *time) {
 	time->tv_nsec -= SEC_NS;
@@ -89,6 +147,7 @@ void* thread_function(void* arg) {
 		return NULL; 
 	}
   
+	start.tv_sec += delay.tv_sec;
 	start.tv_nsec += delay.tv_nsec;
 	if (start.tv_nsec >= SEC_NS) { reset_time(&start); }
 	clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &start, NULL); 
@@ -100,10 +159,16 @@ void* thread_function(void* arg) {
 		// do work
 		my_arg->func(my_arg->arg);
     
+		next_start.tv_sec += period.tv_sec;
 		next_start.tv_nsec += period.tv_nsec;
 		if (next_start.tv_nsec >= SEC_NS) { reset_time(&next_start); }
 		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_start, NULL); 
-	} 
+	}
+	
+	if ( my_arg->clean(my_arg->arg) ) {
+		printf("Could not clean resources for task %d", my_arg->id);
+		return NULL;
+	}
   
 	return NULL;
 }
@@ -115,24 +180,21 @@ int main(int argc, char *argv[]) {
 	CPU_SET(1, &set); /* run only on core 0 */
 	sched_setaffinity(0 /* pid, 0 => this process*/, sizeof(cpu_set_t), &set);
 
-	// Initialize Interpreter
-    Py_Initialize();
-    
-    // Set current directory in python path 
-    if ( set_path() ) { return 1; }
-
 	pthread_attr_t attr; 
 	pthread_t tid[THREAD_COUNT];
 	
 	struct timespec start; 
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	
+	// sx = 275;
+	// sy = 300;
 	task1_arg_t task1_arg;
 	task2_arg_t task2_arg;
+	task3_arg_t task
 	thread_arg_t my_arg[THREAD_COUNT] = {
-		{.id = 0, .priority = 1, .sync = start, .delay = {0, MS(30000)},  .period = {0, MS(20000)}, .func = t1_run, .init = t1_init, .arg = &task1_arg},
-		{.id = 1, .priority = 1, .sync = start, .delay = {0, 0},  .period = {0, MS(50000)}, .func = t2_run, .init = t2_init, .arg = &task2_arg},
-		{.id = 2, .priority = 2, .sync = start, .delay = {0, MS(200000)}, .period = {0, 0},         .func = t3_run, .init = t3_init, .arg = NULL}
+		{.id = 0, .priority = 1, .sync = start, .delay = {7, MS(110000)}, .period = {0, MS()}, .func = t1_run, .init = t1_init, .clean = t1_clean, .arg = &task1_arg},
+		{.id = 1, .priority = 1, .sync = start, .delay = {7, MS(0)}, .period = {0, MS()}, .func = t2_run, .init = t2_init, .clean = t2_clean, .arg = &task2_arg},
+		{.id = 2, .priority = 1, .sync = start, .delay = {7, MS(55000)}, .period = {0, MS()}, .func = t3_run, .init = t3_init, .clean = t3_clean, .arg = NULL}		
 	};
 	
 	pthread_attr_init(&attr); /* Initialize attr with default values */ 
@@ -143,8 +205,6 @@ int main(int argc, char *argv[]) {
 	for (int i = 0; i < THREAD_COUNT; i++) 
 		pthread_join(tid[i], NULL);
 
-	// Close Interpreter
-    if (Py_FinalizeEx() < 0) { return 1; }
     
     printf("Ending...\n");
 

@@ -11,13 +11,15 @@ class Actuator:
         self.pwm_y.start(15)	
     
     def change_duty_cycle_x(self, pwm_x, pwm_y):
-        if pwm_x < 5 or pwm_x > 24: 
+        if pwm_x < 5 or pwm_x > 24:
+            print("pwm_x needs to be between 5 and 24")
             return
         else:
             self.pwm_x.ChangeDutyCycle(pwm_x)
         
     def change_duty_cycle_y(self, pwm_x, pwm_y):
         if pwm_y < 5 or pwm_y > 24:
+            print("pwm_y needs to be between 5 and 24")
             return
         else:
             self.pwm_y.ChangeDutyCycle(pwm_y)

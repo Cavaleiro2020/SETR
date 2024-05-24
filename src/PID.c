@@ -1,13 +1,12 @@
 typedef struct {
     double Kp;
-    double Ki;
     double Kd;
     double dt;
     double prevErrorX;
     double prevErrorY;
-    double integralX;
-    double integralY;
 } PIDController;
+
+void init_pid()
 
 // Função para calcular a saída do controlador PID
 void computePID(PIDController *pid, double targetX, double targetY, double currentX, double currentY, double *outputX, double *outputY) {
@@ -19,12 +18,6 @@ void computePID(PIDController *pid, double targetX, double targetY, double curre
     double proportionalX = pid->Kp * errorX;
     double proportionalY = pid->Kp * errorY;
 
-    // Termo integral
-    pid->integralX += errorX * pid->dt;
-    pid->integralY += errorY * pid->dt;
-    double integralTermX = pid->Ki * pid->integralX;
-    double integralTermY = pid->Ki * pid->integralY;
-
     // Termo derivativo
     double derivativeX = (errorX - pid->prevErrorX) / pid->dt;
     double derivativeY = (errorY - pid->prevErrorY) / pid->dt;
@@ -32,8 +25,8 @@ void computePID(PIDController *pid, double targetX, double targetY, double curre
     double derivativeTermY = pid->Kd * derivativeY;
 
     // Calcular saída final
-    *outputX = proportionalX + integralTermX + derivativeTermX;
-    *outputY = proportionalY + integralTermY + derivativeTermY;
+    *outputX = proportionalX + derivativeTermX;
+    *outputY = proportionalY + derivativeTermY;
 
     // Salvar erro para a próxima iteração
     pid->prevErrorX = errorX;

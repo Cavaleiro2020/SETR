@@ -1,45 +1,39 @@
-import cv2
 from picamera2 import Picamera2
+import cv2
 import numpy as np
 
 class Camera:
     def __init__(self):
         self.picam2 = Picamera2()
+        config = self.picam2.create_still_configuration(main={"size": (600, 550)})
+        self.picam2.configure(config)
         self.picam2.start()
+        self.frame = None
     
     def vision(self):
-        while True:
-            # Capture frame
-            frame = self.picam2.capture_array()
+        # Capture frame
+        self.frame = self.picam2.capture_array()
             
-            # Convert to grayscale
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        # Convert to grayscale
+        gray = cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)
 
-            # Apply blur with a 3x3 kernel
-            gray_blurred = cv2.blur(gray, (3, 3))
+        # Apply blur with a 3x3 kernel
+        gray_blurred = cv2.blur(gray, (3, 3))
 
-            # Detect circles using Hough Transform
-            circles = cv2.HoughCircles(gray_blurred, cv2.HOUGH_GRADIENT, 1, 20,
-                        param1=50, param2=30, minRadius=20, maxRadius=35)
+        # Detect circles using Hough Transform
+        circles = cv2.HoughCircles(gray_blurred, cv2.HOUGH_GRADIENT, 1.3, 500,
+                        param1=40, param2=40, minRadius=40, maxRadius=55)
 
-            # Draw the first circle if found
-            if circles is not None:
-                circles = np.uint16(np.around(circles))  # Convert circle parameters to integers
-                # Access the first circle in the first array element (circles[0][0])
-                a, b, r = circles[0][0]
-                cv2.circle(frame, (a, b), r, (0, 255, 0), 2)  # Draw green circle outline
-                cv2.circle(frame, (a, b), 1, (0, 0, 255), 3)  # Draw small red circle at center
-            else:
-                print("No circle detected")
-            
-            # Show frame
-            cv2.imshow('Frame', frame)
-            
-            # Wait for user command
-            if cv2.waitKey(1) & 0xFF == ord('q'):
-                break
+        if circles is not None:
+            circles = np.uint16(np.around(circles))  # Convert circle parameters to integers
+            # Access the first circle in the first array element (circles[0][0])
+            a, b, _ = circles[0][0]
+            return [a, b]
+        
+        return [-1,-1]
+        
+        
 
     def __del__(self):
         # cleanup resources
         self.picam2.stop()
-        cv2.destroyAllWindows()
