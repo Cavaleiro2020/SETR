@@ -6,7 +6,13 @@ typedef struct {
     double prevErrorY;
 } PIDController;
 
-void init_pid()
+void init_pid(PIDController *pid, double Kp, double Kd) {
+    pid->Kp = Kp;
+    pid->Kd = Kd;
+    pid->prevErrorX = 0;
+    pid->prevErrorY = 0;
+    pid->dt = 100;
+}
 
 // Função para calcular a saída do controlador PID
 void computePID(PIDController *pid, double targetX, double targetY, double currentX, double currentY, double *outputX, double *outputY) {

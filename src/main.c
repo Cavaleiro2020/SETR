@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <Python.h>
+#include <time.h>
 
 #include "sched_priority.c"
 #include "entity.c"
@@ -14,7 +15,7 @@
 
 static volatile int done;
 
-int ix, iy, ax, ay, sx, sy;
+double ix, iy, ax, ay, sx, sy;
 
 typedef struct {
 	int id;
@@ -62,8 +63,8 @@ int t1_init(void *arg)
 void t1_run(void *arg) 
 {
 	task1_arg_t *my_arg = (task1_arg_t *)arg;
-	PyObject_CallMethod(my_arg->pyObject, "action", "(ff)", ax, ay);
-	printf("Issue pwm to actuators. AX: %d: AY: %d", ax, ay);
+	PyObject_CallMethod(my_arg->pyObject, "action", "(dd)", ax, ay);
+	printf("Issue pwm to actuators. AX: %f: AY: %f", ax, ay);
 }
 int t1_clean(void *arg) { 
 	if ( Py_FinalizeEx() < 0 ) { return 1; }
@@ -105,14 +106,14 @@ void t2_run(void *arg)
 		return;
 	}
 	
-	int x = (int) PyLong_AsLong(PyList_GetItem(position, 0));
-	int y = (int) PyLong_AsLong(PyList_GetItem(position, 1));
+	int x = (double) PyLong_AsLong(PyList_GetItem(position, 0));
+	int y = (double) PyLong_AsLong(PyList_GetItem(position, 1));
 	
-	if (x < 0 || y < 0) { printf("Lost Ball Position\n"); }
+	if (x < 0 || y < 0) { }//printf("Lost Ball Position\n"); }
 	else { 
 		ix = x;
 		iy = y;
-		printf("X: %d; Y: %d\n", ix, iy);  
+		//printf("X: %f; Y: %f\n", ix, iy);  
 	}
 
 }
@@ -122,12 +123,25 @@ int t2_clean() {
 }
 
 
-int t3_init(void *arg)  { 
-	Player *pl = (Player *) malloc(sizeof(Player));  
+int t3_init(void *arg)  {
+	task3_arg_t *my_arg = (task3_arg_t *)arg;
+	PIDController *controller = (PIDController *) malloc(sizeof(PIDController));
+	init_pid(controller, 0, 0);
+	my_arg->controller = controller;
+	  
 	return 0;
 }
-void t3_run(void *arg)  { done = 1; }
-int t3_clean(void *arg) { return 0; }
+void t3_run(void *arg)  { 
+	task3_arg_t *my_arg = (task3_arg_t *)arg;
+	
+	computePID(my_arg->controller, sx, sy, ix, iy, &ax, &ay);
+}
+int t3_clean(void *arg) { 
+	task3_arg_t *my_arg = (task3_arg_t *)arg;
+	free(my_arg->controller);
+	
+	return 0;
+}
 
 void reset_time(struct timespec *time) {
 	time->tv_nsec -= SEC_NS;
@@ -139,7 +153,6 @@ void* thread_function(void* arg) {
 	struct timespec start = my_arg->sync;
 	struct timespec period = my_arg->period; 
 	struct timespec delay = my_arg->delay;
-	
 	// Initialize task parameters
 	set_sched_fifo(my_arg->priority);
 	if ( my_arg->init(my_arg->arg) ) { 
@@ -151,13 +164,31 @@ void* thread_function(void* arg) {
 	start.tv_nsec += delay.tv_nsec;
 	if (start.tv_nsec >= SEC_NS) { reset_time(&start); }
 	clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &start, NULL); 
-  
 	struct timespec next_start;
 	clock_gettime(CLOCK_MONOTONIC, &next_start);
-  
+	
+	int counter = 0;
+	double total = 0.0;
+	double max = 0.0;
+	double time_taken;
+	
 	while (!done) {
+		
+		clock_t start, end;		
+		start = clock();
 		// do work
 		my_arg->func(my_arg->arg);
+		end = clock();
+		time_taken = ((double) (end - start)) / CLOCKS_PER_SEC;
+		total += time_taken;
+		if (time_taken > max) { max = time_taken; }
+		counter++;
+		
+		if (counter > 10000) {
+			printf("Avg Time taken to execute task %d : %f\n", my_arg->id, total/((double) counter));
+			printf("Max Time taken to execute task %d : %f\n", my_arg->id, max);
+			done = 1;
+		}
     
 		next_start.tv_sec += period.tv_sec;
 		next_start.tv_nsec += period.tv_nsec;
@@ -186,15 +217,15 @@ int main(int argc, char *argv[]) {
 	struct timespec start; 
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	
-	// sx = 275;
-	// sy = 300;
-	task1_arg_t task1_arg;
+	sx = 300;
+	sy = 300;
+	//task1_arg_t task1_arg;
 	task2_arg_t task2_arg;
-	task3_arg_t task
+	//task3_arg_t task3_arg;
 	thread_arg_t my_arg[THREAD_COUNT] = {
-		{.id = 0, .priority = 1, .sync = start, .delay = {7, MS(110000)}, .period = {0, MS()}, .func = t1_run, .init = t1_init, .clean = t1_clean, .arg = &task1_arg},
-		{.id = 1, .priority = 1, .sync = start, .delay = {7, MS(0)}, .period = {0, MS()}, .func = t2_run, .init = t2_init, .clean = t2_clean, .arg = &task2_arg},
-		{.id = 2, .priority = 1, .sync = start, .delay = {7, MS(55000)}, .period = {0, MS()}, .func = t3_run, .init = t3_init, .clean = t3_clean, .arg = NULL}		
+		{.id = 1, .priority = 1, .sync = start, .delay = {7, MS(0)}, .period = {0, MS(0)}, .func = t2_run, .init = t2_init, .clean = t2_clean, .arg = &task2_arg},
+		//{.id = 2, .priority = 1, .sync = start, .delay = {7, MS(55000)}, .period = {0, MS(210000)}, .func = t3_run, .init = t3_init, .clean = t3_clean, .arg = NULL},
+		//{.id = 0, .priority = 1, .sync = start, .delay = {7, MS(110000)}, .period = {0, MS(3)}, .func = t1_run, .init = t1_init, .clean = t1_clean, .arg = &task1_arg}
 	};
 	
 	pthread_attr_init(&attr); /* Initialize attr with default values */ 
