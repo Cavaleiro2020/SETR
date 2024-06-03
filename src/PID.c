@@ -6,12 +6,12 @@ typedef struct {
     double prevErrorY;
 } PIDController;
 
-void init_pid(PIDController *pid, double Kp, double Kd) {
+void init_pid(PIDController *pid, double Kp, double Kd, double dt) {
     pid->Kp = Kp;
     pid->Kd = Kd;
     pid->prevErrorX = 0;
     pid->prevErrorY = 0;
-    pid->dt = 100;
+    pid->dt = dt;
 }
 
 // Função para calcular a saída do controlador PID
@@ -25,16 +25,25 @@ void computePID(PIDController *pid, double targetX, double targetY, double curre
     double proportionalY = pid->Kp * errorY;
 
     // Termo derivativo
-    double derivativeX = (errorX - pid->prevErrorX) / pid->dt;
-    double derivativeY = (errorY - pid->prevErrorY) / pid->dt;
-    double derivativeTermX = pid->Kd * derivativeX;
-    double derivativeTermY = pid->Kd * derivativeY;
+    //double derivativeX = (errorX - pid->prevErrorX) / pid->dt;
+    //double derivativeY = (errorY - pid->prevErrorY) / pid->dt;
+    //double derivativeTermX = pid->Kd * derivativeX;
+    //double derivativeTermY = pid->Kd * derivativeY;
 
     // Calcular saída final
-    *outputX = proportionalX + derivativeTermX;
-    *outputY = proportionalY + derivativeTermY;
+    *outputX = proportionalX ;//+ derivativeTermX;
+    *outputY = proportionalY ;//+ derivativeTermY;
 
     // Salvar erro para a próxima iteração
     pid->prevErrorX = errorX;
     pid->prevErrorY = errorY;
+    
+    if (abs(errorX) < 20){
+        *outputX = 0.0;
+    }
+    if (abs(errorY) < 20){
+        *outputY = 0.0;
+    }
+    
+    printf("\nPID: errorx = %f; errory = %f; outputx = %f ; outputy = %f", errorX, errorY, *outputX, *outputY);
 }
