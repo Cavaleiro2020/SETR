@@ -5,7 +5,8 @@ import numpy as np
 class Camera:
     def __init__(self):
         self.picam2 = Picamera2()
-        config = self.picam2.create_still_configuration(main={"size": (600, 550)})
+        config = self.picam2.create_still_configuration(main={"size": (600, 600)})
+        config['controls']['FrameRate'] = 60
         self.picam2.configure(config)
         self.picam2.start()
         self.frame = None
@@ -22,7 +23,7 @@ class Camera:
 
         # Detect circles using Hough Transform
         circles = cv2.HoughCircles(gray_blurred, cv2.HOUGH_GRADIENT, 1.3, 500,
-                        param1=40, param2=40, minRadius=40, maxRadius=55)
+                        param1=60, param2=20, minRadius=25, maxRadius=30)
 
         if circles is not None:
             circles = np.uint16(np.around(circles))  # Convert circle parameters to integers
