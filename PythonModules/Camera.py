@@ -23,7 +23,7 @@ class Camera:
 
         # Detect circles using Hough Transform
         circles = cv2.HoughCircles(gray_blurred, cv2.HOUGH_GRADIENT, 1.3, 500,
-                        param1=60, param2=20, minRadius=25, maxRadius=30)
+                        param1=60, param2=20, minRadius=40, maxRadius=60)
 
         if circles is not None:
             circles = np.uint16(np.around(circles))  # Convert circle parameters to integers
@@ -33,7 +33,38 @@ class Camera:
         
         return [-1,-1]
         
+    # Function to detect ball in a frame
+    def detect_ball(self):
+        # Capture frame
+        frame = self.picam2.capture_array()
         
+        #lower_color = np.array([0, 114, 188])
+        #upper_color = np.array([255, 255, 255])
+        lower_color = np.array([0, 0, 192])
+        upper_color = np.array([105, 33, 255])
+        # Convert the frame to HSV color space
+        blurred = cv2.GaussianBlur(frame, (11, 11), 0)
+        hsv_frame = cv2.cvtColor(blurred, cv2.COLOR_BGR2HSV)
+    
+        # Create a binary mask for the color of the ball
+        mask = cv2.inRange(hsv_frame, lower_color, upper_color)
+    
+        # Apply morphological operations to remove noise
+        mask = cv2.erode(mask, None, iterations=1)
+        mask = cv2.dilate(mask, None, iterations=1)
+    
+        # Find contours in the mask
+        cnts, _ = cv2.findContours(mask.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    
+        if len(cnts) > 0:
+            c = max(cnts, key=cv2.contourArea)
+            ((x, y), radius) = cv2.minEnclosingCircle(c)
+        
+            # Check if the detected circle meets a minimum size requirement
+            if radius > 10:
+                return [int(x), int(y)]
+    
+        return [-1,-1]
 
     def __del__(self):
         # cleanup resources

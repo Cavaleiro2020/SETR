@@ -68,11 +68,13 @@ int t1_init(void *arg)
 }
 void t1_run(void *arg) 
 {
-	const double max = 58;
-	const double min = 42;
+	const double max = 80;
+	const double min = 20;
 	
-	double dx =  ((max + min) / 2) + (ax * (max - min) / 1000);
-	double dy =  ((max + min) / 2) + (ay * (max - min) / 1000);
+	//double dx =  ((max + min) / 2) + (ax * (max - min));
+	//double dy =  ((max + min) / 2) + (ay * (max - min));
+	double dx = ((max + min) / 2) + (ax - ay) / 2;
+	double dy = ((max + min) / 2) + (ax + ay) / 2;
 	int x = (int) dx;
 	int y = (int) dy;
 	
@@ -114,7 +116,7 @@ int t2_init(void *arg)
 void t2_run(void *arg) 
 { 
 	task2_arg_t *my_arg = (task2_arg_t *)arg;
-	PyObject *position = PyObject_CallMethod(my_arg->pyObject, "vision", NULL);
+	PyObject *position = PyObject_CallMethod(my_arg->pyObject, "detect_ball", NULL);
 	
 	if ( position == NULL || !PyList_Check(position) ) {
 		perror("Error: Expecting List!\n");
@@ -133,7 +135,7 @@ void t2_run(void *arg)
 	else { 
 		ix = x;
 		iy = y;
-		printf("           X: %f; Y: %f", ix, iy);  
+		//printf("X: %f; Y: %f\n", ix, iy);
 	}
 
 }
@@ -146,7 +148,7 @@ int t2_clean(void *arg) {
 int t3_init(void *arg)  {
 	task3_arg_t *my_arg = (task3_arg_t *)arg;
 	PIDController *controller = (PIDController *) malloc(sizeof(PIDController));
-	init_pid(controller, 4, 0.0, 0.03530);
+	init_pid(controller, 0.05, 0.02, 0.06030);
 	my_arg->controller = controller;
 	  
 	return 0;
@@ -207,7 +209,7 @@ void* thread_function(void* arg) {
 		//if (counter > 10000) {
 		//	printf("Avg Time taken to execute task %d : %f\n", my_arg->id, total/((double) counter));
 		//	printf("Max Time taken to execute task %d : %f\n", my_arg->id, max);
-		//	done = 1;
+		//done = 1;
 		//}
     
 		next_start.tv_sec += period.tv_sec;
@@ -237,17 +239,17 @@ int main(int argc, char *argv[]) {
 	struct timespec start; 
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	
-	sx = 300;
-	sy = 300;
+	sx = 400;
+	sy = 400;
 	
 	
 	task1_arg_t task1_arg;
 	task2_arg_t task2_arg;
 	task3_arg_t task3_arg;
 	thread_arg_t my_arg[THREAD_COUNT] = {
-		{.id = 1, .priority = 1, .sync = start, .delay = {7, MS(0)}, .period = {0, MS(35300)}, .func = t2_run, .init = t2_init, .clean = t2_clean, .arg = &task2_arg},
-		{.id = 2, .priority = 1, .sync = start, .delay = {7, MS(35000)}, .period = {0, MS(35300)}, .func = t3_run, .init = t3_init, .clean = t3_clean, .arg = &task3_arg},
-		{.id = 0, .priority = 1, .sync = start, .delay = {7, MS(35150)}, .period = {0, MS(35300)}, .func = t1_run, .init = t1_init, .clean = t1_clean, .arg = &task1_arg}
+		{.id = 1, .priority = 1, .sync = start, .delay = {7, MS(0)}, .period = {0, MS(60300)}, .func = t2_run, .init = t2_init, .clean = t2_clean, .arg = &task2_arg},
+		{.id = 2, .priority = 1, .sync = start, .delay = {7, MS(30000)}, .period = {0, MS(30000)}, .func = t3_run, .init = t3_init, .clean = t3_clean, .arg = &task3_arg},
+		{.id = 0, .priority = 1, .sync = start, .delay = {7, MS(30150)}, .period = {0, MS(30300)}, .func = t1_run, .init = t1_init, .clean = t1_clean, .arg = &task1_arg}
 	};
 	
 	pthread_attr_init(&attr); /* Initialize attr with default values */ 
