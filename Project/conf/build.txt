@@ -1,1 +1,0 @@
-gcc -Wall -I/usr/include/python3.11 -o main main.c -lrt -lpthread -lpython3.11 -lwiringPi -lm
